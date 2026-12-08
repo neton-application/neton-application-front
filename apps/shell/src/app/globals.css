@@ -132,9 +132,29 @@
   --overlay: rgba(0, 0, 0, 0.68);
 }
 
-* {
-  box-sizing: border-box;
-  border-color: var(--border);
+/*
+ * 🔴 元素级重置必须放在 @layer base 里。未分层规则优先于所有分层规则（含 Tailwind 的 utilities），
+ * 直接写在外层会把页面里每一个工具类静默压掉：`border-*-[var(--primary)]` 变成 --border（选中态、
+ * 焦点环的强调色就这样失效），`font: inherit` 变成按钮上的 `text-xs`/`text-[11px]` 一律不生效
+ * （实测渲染 14px，定宽表格的操作列因此撑爆换行）。都不报错，只能靠量 computed style 才发现。
+ */
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 html,
@@ -152,18 +172,6 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   letter-spacing: -0.006em;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-
-button,
-a {
-  -webkit-tap-highlight-color: transparent;
 }
 
 ::selection {
