@@ -41,10 +41,18 @@ test("resolveRequestLocale：账号偏好 > 本地手选 > 浏览器 > 站点语
   assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "zh-CN,zh;q=0.9", siteLocale: "zh-CN" }), "zh-CN");
   // 本地手选（Cookie）压过浏览器：那是一次显式选择
   assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "en-US", savedLocale: "zh-CN", siteLocale: "zh-CN" }), "zh-CN");
-  // 账号偏好压过一切浏览器侧信号；已登录未设置（null）落站点语言，不得捡起上一个账号留下的手选
+  // 账号偏好压过一切浏览器侧信号
   assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "zh-CN", savedLocale: "zh-CN", siteLocale: "en-US", userLocale: "en-US" }), "en-US");
-  assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "en-US", savedLocale: "en-US", siteLocale: "zh-CN", userLocale: null }), "zh-CN");
-  assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "en-US", savedLocale: "en-US", siteLocale: "zh-CN", userLocale: "  " }), "zh-CN");
+  assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "en-US", savedLocale: "en-US", siteLocale: "zh-CN", userLocale: "zh-CN" }), "zh-CN");
+  // 已登录**未设置**（null / 空串）不是偏好，只是作废这台浏览器的旧手选：
+  // 浏览器信号仍要算数，否则英文浏览器整站中文，直到本人手动去填语言偏好（12-09 本地 54 路由矩阵实测到的就是这个）。
+  // 这一条同时钉两件事：手选 zh 没被沿用（沿用→zh）、站点语言 zh 也没越过浏览器（跳过浏览器→zh）。
+  assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "en-US", savedLocale: "zh-CN", siteLocale: "zh-CN", userLocale: null }), "en-US");
+  assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "en-US", savedLocale: "zh-CN", siteLocale: "zh-CN", userLocale: "  " }), "en-US");
+  // 正控（证明「不沿用手选」真的在生效）：没有浏览器信号时才落站点语言，Cookie 里那个 zh 不参与
+  assert.equal(resolveRequestLocale({ config: CONFIG, savedLocale: "zh-CN", siteLocale: "en-US", userLocale: null }), "en-US");
+  assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "fr-FR", savedLocale: "zh-CN", siteLocale: "zh-CN", userLocale: null }), "zh-CN",
+    "浏览器语言不受支持时才落站点语言");
   assert.equal(resolveRequestLocale({ config: CONFIG, acceptLanguage: "en-US", siteLocale: "zh-CN", userLocale: undefined }), "en-US",
     "undefined = 匿名：手选与浏览器仍然算数");
   // 末端兜底：没人表态 → 英语（不是 locales[0]）

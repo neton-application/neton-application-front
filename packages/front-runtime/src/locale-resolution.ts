@@ -71,7 +71,13 @@ export function resolveRequestLocale(input: RequestLocaleInput): string {
   const { config, acceptLanguage, savedLocale, siteLocale, userLocale } = input;
   const international = matchLocale(INTERNATIONAL_LOCALE, config.locales) ?? config.defaultLocale;
   const fallback = matchLocale(siteLocale ?? undefined, config.locales) ?? international;
-  if (userLocale !== undefined) return matchLocale(userLocale ?? undefined, config.locales) ?? fallback;
+  if (userLocale !== undefined) {
+    const mine = matchLocale(userLocale || undefined, config.locales);
+    if (mine) return mine;
+    // 已登录未设置 ≠ 没有偏好这一说：它只作废这台浏览器的**手选**（那可能是上一个账号留下的），
+    // 浏览器的 Accept-Language 照样算数。直接落站点语言的后果是英文浏览器整站中文，直到本人去填偏好。
+    return matchAcceptLanguage(acceptLanguage, config.locales) ?? fallback;
+  }
   const saved = matchLocale(savedLocale ?? undefined, config.locales);
   if (saved) return saved;
   return matchAcceptLanguage(acceptLanguage, config.locales) ?? fallback;
@@ -108,16 +114,32 @@ export function parseAcceptLanguage(header: string | null | undefined): string[]
   return items.sort((a, b) => b.q - a.q || a.index - b.index).map((item) => item.tag);
 }
 
+/**
+ * 客户端水合后的语种：与 [resolveRequestLocale] 同一优先级、同一兜底末端。
+ *
+ * 两份代码任何一条规则不一致，用户看到的就是「首帧一种语言、水合后另一种」的闪一次。
+ */
 export function resolveInitialLocale(config: I18nConfig, siteLocale?: string, userLocale?: string | null): string {
-  const fallback = matchLocale(siteLocale, config.locales) ?? config.defaultLocale;
+  const international = matchLocale(INTERNATIONAL_LOCALE, config.locales) ?? config.defaultLocale;
+  const fallback = matchLocale(siteLocale, config.locales) ?? international;
   // Authenticated subjects never inherit another subject's local cache.
-  if (userLocale !== undefined) return matchLocale(userLocale ?? undefined, config.locales) ?? fallback;
+  if (userLocale !== undefined) {
+    const mine = matchLocale(userLocale || undefined, config.locales);
+    if (mine) return mine;
+    if (typeof window === "undefined") return fallback;
+    return browserLocale(config) ?? fallback;
+  }
   if (typeof window === "undefined") return fallback;
   const saved = matchLocale(window.localStorage.getItem("neton.locale") ?? undefined, config.locales);
   if (saved) return saved;
+  return browserLocale(config) ?? fallback;
+}
+
+/** 浏览器自报的语言顺序（`navigator.languages`），第一个受支持的算数。 */
+function browserLocale(config: I18nConfig): string | undefined {
   for (const preference of window.navigator.languages ?? [window.navigator.language]) {
     const matched = matchLocale(preference, config.locales);
     if (matched) return matched;
   }
-  return fallback;
+  return undefined;
 }
