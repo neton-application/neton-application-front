@@ -10,6 +10,7 @@
  * 而不是把请求打到 Next 自己的 origin 上（同源反代只存在于浏览器侧）。
  */
 import { createHash } from "node:crypto";
+import { cache } from "react";
 import { buildMenuTitleByPath, buildRouteMap } from "./menu";
 import type { PermissionInfo } from "./types";
 
@@ -84,12 +85,33 @@ export interface WorkspaceTitles {
   userLocale?: string | null;
 }
 
-const EMPTY_TITLES: WorkspaceTitles = { menuTitleByPath: {}, routeMap: {} };
+/** 空表也要带上 `userLocale` 这个键：有键没值 = 匿名，两处返回形状不同，调用方就没法按同一套三态判断。 */
+const EMPTY_TITLES: WorkspaceTitles = { menuTitleByPath: {}, routeMap: {}, userLocale: undefined };
 
 /** 会话 Cookie 的指纹做缓存键：菜单名按人不同，键里绝不能出现凭据本身。 */
 function cookieKey(cookie: string): string {
   return createHash("sha256").update(cookie).digest("hex").slice(0, 16);
 }
+
+/**
+ * 本人语言偏好的三态，服务端一份、按请求去重：
+ * `字符串` = 账号里存了偏好；`null` = 已登录但没填（作废这台浏览器的本机手选）；
+ * `undefined` = 匿名 / 取不到（不得凭空造一个「未设置」把浏览器信号压掉）。
+ *
+ * 为什么要在根布局也用：`<html lang>`、正文词条与页签标题必须同一个语种，否则英文浏览器 + 中文账号
+ * 会拿到「lang=en-US、正文英文、标题中文」这种首帧，水合后整页翻成中文 —— 正是用户报的闪动本身。
+ * 取数接口与客户端 `loadUserLocale` 同一个（`get-permission-info` 的 user 里没有 locale）。
+ */
+export const getUserLocaleServer = cache(async (
+  cookie: string | null | undefined,
+): Promise<string | null | undefined> => {
+  const base = serverBackendUrl();
+  if (!base || !cookie || skipBackendAtThisPhase()) return undefined;
+  const profile = await fetchJson<{ code?: number; data?: { id?: string | number; locale?: string } }>(
+    `${base}/admin/system/user/profile/get`, cookie);
+  // 有资料即已登录：偏好没填是 `null`；401 / 失败留 `undefined` = 匿名。
+  return profile?.code === 0 && profile.data ? profile.data.locale?.trim() || null : undefined;
+});
 
 /**
  * 当前会话可见页面的 { 路由路径: 菜单名 } 与 { 路径: 页面 key }（默认语言原文）+ 本人语言偏好。
@@ -105,11 +127,11 @@ export async function getWorkspaceTitlesServer(cookie: string | null | undefined
   if (hit && Date.now() - hit.at < MENU_TTL_MS) return hit.value;
   let value: WorkspaceTitles = EMPTY_TITLES;
   try {
-    // 两条并发：菜单（页名原文 + `menu.<key>` 索引）与本人语言偏好。后者是客户端 `loadUserLocale`
-    // 用的同一个接口 —— `get-permission-info` 的 user 里没有 locale，别去猜它的字段。
-    const [info, profile] = await Promise.all([
+    // 两条并发：菜单（页名原文 + `menu.<key>` 索引）与本人语言偏好。偏好走 `getUserLocaleServer`，
+    // 与根布局那份是同一个请求内缓存 —— 首帧的 lang、正文和页名才不会各说一种语言。
+    const [info, userLocale] = await Promise.all([
       fetchJson<{ code?: number; data?: PermissionInfo }>(`${base}/admin/system/auth/get-permission-info`, cookie),
-      fetchJson<{ code?: number; data?: { id?: string | number; locale?: string } }>(`${base}/admin/system/user/profile/get`, cookie),
+      getUserLocaleServer(cookie),
     ]);
     if (info?.code === 0 && info.data?.menus) {
       value = {
@@ -117,10 +139,7 @@ export async function getWorkspaceTitlesServer(cookie: string | null | undefined
         routeMap: buildRouteMap(info.data.menus),
       };
     }
-    if (profile?.code === 0 && profile.data) {
-      // 有资料即已登录：偏好没填是 `null`（不得沿用这台浏览器的旧手选）；401 / 失败留 `undefined` = 匿名。
-      value = { ...value, userLocale: profile.data.locale?.trim() || null };
-    }
+    value = { ...value, userLocale };
   } catch {
     return EMPTY_TITLES; // 同上：拿不到菜单就不写页面名
   }
