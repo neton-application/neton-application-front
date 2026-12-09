@@ -22,18 +22,26 @@ test("unconfigured identity must not inherit previous account's local cache", ()
   // Cache and browser deliberately disagree here: only then does the fixture prove that an unset
   // account preference voids the cached choice while the browser signal still decides.
   withWindow("zh-CN", ["en-US"], () => {
-    assert.equal(resolveInitialLocale(config, "zh-CN", null), "en-US",
+    assert.equal(resolveInitialLocale(config, null), "en-US",
       "unset preference is not a preference: the cached choice of the previous account is void, the browser decides");
-    assert.equal(resolveInitialLocale(config, "zh-CN", "en-US"), "en-US");
-    assert.equal(resolveInitialLocale(config, "zh-CN", "zh-CN"), "zh-CN",
+    assert.equal(resolveInitialLocale(config, "en-US"), "en-US");
+    assert.equal(resolveInitialLocale(config, "zh-CN"), "zh-CN",
       "an explicit account preference still outranks the browser");
-    assert.equal(resolveInitialLocale(config, "en-US", undefined), "zh-CN",
+    assert.equal(resolveInitialLocale(config, undefined), "zh-CN",
       "anonymous: the local cache is the visitor's own choice and stays in force");
   });
-  // Browser silent (unsupported) → the documented tail: site language, then international default.
+  // Browser silent (unsupported) → the documented tail: international default. The site language
+  // (config.defaultLocale here) is a system-side setting and must NOT be the visitor's fallback.
   withWindow("zh-CN", ["fr-FR"], () => {
-    assert.equal(resolveInitialLocale(config, "zh-CN", null), "zh-CN", "unsupported browser language falls to the site language (cache still void)");
-    assert.equal(resolveInitialLocale(config, undefined, null), "en-US", "no site language either → international default");
-    assert.equal(resolveInitialLocale(config, undefined, undefined), "zh-CN", "anonymous keeps this browser's own cached choice");
+    assert.equal(resolveInitialLocale(config, null), "en-US", "unsupported browser language falls to English, not the site language (cache still void)");
+    assert.equal(resolveInitialLocale(config, undefined), "zh-CN", "anonymous keeps this browser's own cached choice");
   });
+  // Positive control that the tail is not a constant: with no English bundle the bottom is defaultLocale.
+  {
+    const noEnglish = { locales: ["zh-CN", "zh-TW"], defaultLocale: "zh-CN" };
+    withWindow(null, ["fr-FR"], () => {
+      assert.equal(resolveInitialLocale(noEnglish, null), "zh-CN", "no English bundle to render → the configured default");
+      assert.equal(resolveInitialLocale(noEnglish, undefined), "zh-CN", "anonymous with an empty cache: same bottom");
+    });
+  }
 });

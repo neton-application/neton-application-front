@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { KitLabelsProvider, type KitLabels } from "@neton/application-front-kit";
-import { loadSitePublic } from "@neton/application-front-runtime/brand";
 import { I18nProvider, i18nConfigFromEnv, useFormat, useT } from "@neton/application-front-runtime/i18n";
 import { runtimeCatalogs } from "@neton/application-front-runtime/messages";
 import { localeRegistry } from "@/generated/modules.generated";
@@ -14,10 +13,10 @@ const catalogs = { ...runtimeCatalogs, ...shellCatalogs };
 
 /**
  * 根部的客户端 Provider：国际化（宿主 / 运行时词条静态打入，模块词条随模块懒加 载）。
- * 登录账号以本人 system_users.locale 为准，无偏好回站点默认；匿名使用手选 > 浏览器语言 > 站点默认。
+ * 登录账号以本人 system_users.locale 为准；匿名使用手选 > 浏览器语言 > 英语兜底。
+ * 后台「站点语言」只作系统侧默认，不参与这里的语种协商。
  */
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [siteLocale, setSiteLocale] = React.useState<string | undefined>(undefined);
   const [subject, setSubject] = React.useState<string | undefined>(undefined);
   const [refresh, recheck] = React.useReducer((n) => n + 1, 0);
   const [userLocale, setUserLocale] = React.useState<string | null | undefined>(undefined);
@@ -27,10 +26,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("focus", focused);
   }, []);
   React.useEffect(() => {
-    loadSitePublic().then((data) => {
-      const value = data.locale?.trim();
-      if (value && config.locales.includes(value)) setSiteLocale(value);
-    });
     let active = true;
     loadUserLocale().then((value) => {
       if (!active) return;
@@ -41,7 +36,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return () => { active = false; };
   }, [refresh]);
   return (
-    <I18nProvider key={subject ?? "anonymous"} config={config} registry={localeRegistry} catalogs={catalogs} siteLocale={siteLocale} userLocale={userLocale}>
+    <I18nProvider key={subject ?? "anonymous"} config={config} registry={localeRegistry} catalogs={catalogs} userLocale={userLocale}>
       <KitLabelsBridge>{children}</KitLabelsBridge>
     </I18nProvider>
   );

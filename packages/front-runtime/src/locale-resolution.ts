@@ -39,7 +39,7 @@ export function matchLocale(preference: string | undefined, locales: string[]): 
     .sort((a, b) => Number(b.tag.toString() === tag.language) - Number(a.tag.toString() === tag.language) || a.value.localeCompare(b.value))[0]?.value;
 }
 
-/** 国际默认语言：浏览器与个人偏好都没表态、站点语言又不可用时落这里（不是站点写死的中文）。 */
+/** 国际默认语言：浏览器与个人偏好都没表态、或浏览器语言不受支持时落这里（客户端的兜底末端）。 */
 export const INTERNATIONAL_LOCALE = "en-US";
 
 /** 本地手选语言的持久化键：localStorage 给水合后用，同名 Cookie 让服务端首帧也看得见。 */
@@ -51,8 +51,6 @@ export interface RequestLocaleInput {
   acceptLanguage?: string | null;
   /** 上一回合写下的 `neton.locale` Cookie：匿名手选，作用域是这台浏览器。 */
   savedLocale?: string | null;
-  /** 后台「站点语言」：运营给的全站默认，只在无人表态时兜底。 */
-  siteLocale?: string | null;
   /**
    * 登录账号的服务端偏好。三态同 [resolveInitialLocale]：`undefined` = 匿名，
    * `null` / 空串 = 已登录但没设置（此时不得沿用上一个账号的本地选择）。
@@ -61,21 +59,24 @@ export interface RequestLocaleInput {
 }
 
 /**
- * 服务端首帧的语种：优先级与客户端 [resolveInitialLocale] 逐条对齐。
+ * 服务端首帧的语种：账号偏好 > 本机手选 > 浏览器 `Accept-Language` > **英语兜底**。
  *
  * 客户端那份读 `navigator.languages` 与 localStorage，服务端读不到，只能靠请求头与 Cookie；
  * 两边顺序必须一致，否则英文浏览器就是「首帧中文 → 水合后英文」的闪一次。
- * 末端兜底给 [INTERNATIONAL_LOCALE]（国际规范默认英语），不再落 `locales[0]`。
+ *
+ * 🔴 后台「站点语言」**不参与**这条链：它是系统侧默认（系统生成内容、默认语种配置），不是给访问者
+ * 兜底的语言。浏览器语言不受支持时落 [INTERNATIONAL_LOCALE]，而不是落站点语言 —— 否则一个把站点
+ * 语言配成中文的商家，会让日语/法语浏览器访客整站中文且无处可退。末端若连英语都不在支持列表里
+ * （没有英文包可渲染），才退到 `config.defaultLocale`。
  */
 export function resolveRequestLocale(input: RequestLocaleInput): string {
-  const { config, acceptLanguage, savedLocale, siteLocale, userLocale } = input;
-  const international = matchLocale(INTERNATIONAL_LOCALE, config.locales) ?? config.defaultLocale;
-  const fallback = matchLocale(siteLocale ?? undefined, config.locales) ?? international;
+  const { config, acceptLanguage, savedLocale, userLocale } = input;
+  const fallback = matchLocale(INTERNATIONAL_LOCALE, config.locales) ?? config.defaultLocale;
   if (userLocale !== undefined) {
     const mine = matchLocale(userLocale || undefined, config.locales);
     if (mine) return mine;
     // 已登录未设置 ≠ 没有偏好这一说：它只作废这台浏览器的**手选**（那可能是上一个账号留下的），
-    // 浏览器的 Accept-Language 照样算数。直接落站点语言的后果是英文浏览器整站中文，直到本人去填偏好。
+    // 浏览器的 Accept-Language 照样算数。
     return matchAcceptLanguage(acceptLanguage, config.locales) ?? fallback;
   }
   const saved = matchLocale(savedLocale ?? undefined, config.locales);
@@ -85,7 +86,7 @@ export function resolveRequestLocale(input: RequestLocaleInput): string {
 
 /**
  * `Accept-Language` → 受支持语言（RFC 7231 口径：q 值降序，缺省 q=1，q=0 视为排除）。
- * 通配 `*` 表示「任何都行」，不构成语言偏好，交给站点/国际默认兜底。
+ * 通配 `*` 表示「任何都行」，不构成语言偏好，交给国际默认英语兜底。
  */
 export function matchAcceptLanguage(header: string | null | undefined, locales: string[]): string | undefined {
   for (const tag of parseAcceptLanguage(header)) {
@@ -115,13 +116,12 @@ export function parseAcceptLanguage(header: string | null | undefined): string[]
 }
 
 /**
- * 客户端水合后的语种：与 [resolveRequestLocale] 同一优先级、同一兜底末端。
+ * 客户端水合后的语种：与 [resolveRequestLocale] 同一优先级、同一兜底末端（英语，不是站点语言）。
  *
  * 两份代码任何一条规则不一致，用户看到的就是「首帧一种语言、水合后另一种」的闪一次。
  */
-export function resolveInitialLocale(config: I18nConfig, siteLocale?: string, userLocale?: string | null): string {
-  const international = matchLocale(INTERNATIONAL_LOCALE, config.locales) ?? config.defaultLocale;
-  const fallback = matchLocale(siteLocale, config.locales) ?? international;
+export function resolveInitialLocale(config: I18nConfig, userLocale?: string | null): string {
+  const fallback = matchLocale(INTERNATIONAL_LOCALE, config.locales) ?? config.defaultLocale;
   // Authenticated subjects never inherit another subject's local cache.
   if (userLocale !== undefined) {
     const mine = matchLocale(userLocale || undefined, config.locales);
@@ -130,7 +130,7 @@ export function resolveInitialLocale(config: I18nConfig, siteLocale?: string, us
     return browserLocale(config) ?? fallback;
   }
   if (typeof window === "undefined") return fallback;
-  const saved = matchLocale(window.localStorage.getItem("neton.locale") ?? undefined, config.locales);
+  const saved = matchLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY) ?? undefined, config.locales);
   if (saved) return saved;
   return browserLocale(config) ?? fallback;
 }

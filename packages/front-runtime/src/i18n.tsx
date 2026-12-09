@@ -60,7 +60,6 @@ export function I18nProvider({
   config,
   registry = {},
   catalogs = {},
-  siteLocale,
   userLocale,
   initialLocale,
   children,
@@ -69,26 +68,21 @@ export function I18nProvider({
   registry?: LocaleRegistry;
   catalogs?: StaticCatalogs;
   /**
-   * 后台「站点语言」下发的全站默认：服务端渲染与客户端首帧直接用它，不等挂载后 再探测，
-   * 避免先闪默认语言。个人偏好（userLocale / 本地缓存）仍优先于它。
-   */
-  siteLocale?: string;
-  /**
    * 登录后台账号的服务端持久偏好（本人界面语言）。异步到达：有效值一到即覆盖当前语言；
-   * 空串 / null 表示未设置（回站点默认）。
+   * 空串 / null 表示未设置（按浏览器语言走，末端英语兜底）。
    */
   userLocale?: string | null;
   /**
-   * 服务端按请求协商出的语种（`Accept-Language` + 手选 Cookie）：根布局算好后传进来，
-   * 让正文与水合后的语言一致，不再「首帧站点语种、挂载后浏览器语种」闪一次。
+   * 服务端按请求协商出的语种（账号偏好 + `Accept-Language` + 手选 Cookie）：根布局算好后传进来，
+   * 让正文与水合后的语言一致，不再「首帧一种、挂载后另一种」闪一次。
    */
   initialLocale?: string;
   children: React.ReactNode;
 }) {
-  // 首帧：服务端协商值 > 个人偏好 > 后台站点语言 > 默认语言；挂载后再叠加本地手选与浏览器协商。
+  // 首帧：服务端协商值 > 个人偏好 > 构建期默认；挂载后再叠加本地手选与浏览器协商。
   const [locale, setLocaleState] = React.useState(
     () => matchLocale(initialLocale, config.locales) ?? matchLocale(userLocale ?? undefined, config.locales)
-      ?? matchLocale(siteLocale, config.locales) ?? config.defaultLocale,
+      ?? config.defaultLocale,
   );
   const manual = React.useRef<string | undefined>(undefined);
   const previousUser = React.useRef(userLocale);
@@ -97,21 +91,21 @@ export function I18nProvider({
   const [version, bump] = React.useReducer((n: number) => n + 1, 0);
 
   // 首次挂载后再读本地偏好与浏览器协商；个人偏好（userLocale）异步到达后重新解析并覆盖。
-  // Identity-scoped host keys reset manual state on account changes. A late site default is not a user choice.
+  // Identity-scoped host keys reset manual state on account changes.
   const serverLocale = matchLocale(initialLocale, config.locales);
   React.useEffect(() => {
-    // Only explicit local choices are persisted; a late site default must not mask browser negotiation.
+    // Only explicit local choices are persisted; a late non-user signal must not mask browser negotiation.
     if (previousUser.current !== userLocale) manual.current = undefined;
     previousUser.current = userLocale;
-    // 匿名：手选 > 服务端按请求协商的那一份（Cookie / Accept-Language）> 站点语言。
+    // 匿名：手选 > 服务端按请求协商的那一份（Cookie / Accept-Language）> 浏览器 > 英语。
     // 已登录：一律以账号偏好为准 —— `null`（未设置）也不得沿用上一个账号留下的本地缓存。
     const saved = typeof window === "undefined"
       ? undefined
       : matchLocale(window.localStorage.getItem(STORAGE_KEY) ?? undefined, config.locales);
     setLocaleState(userLocale === undefined
-      ? manual.current ?? saved ?? serverLocale ?? resolveInitialLocale(config, siteLocale, userLocale)
-      : manual.current ?? resolveInitialLocale(config, siteLocale, userLocale));
-  }, [config, siteLocale, userLocale, serverLocale]);
+      ? manual.current ?? saved ?? serverLocale ?? resolveInitialLocale(config, userLocale)
+      : manual.current ?? resolveInitialLocale(config, userLocale));
+  }, [config, userLocale, serverLocale]);
   React.useEffect(() => {
     document.documentElement.lang = locale;
     setFormatLocale(locale, config.timeZone);

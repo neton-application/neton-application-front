@@ -24,10 +24,10 @@ const withWindow = (langs: string[], fn: () => void) => {
 for (const locales of [["zh-CN", "zh-TW", "en-US"], ["en-US", "zh-TW", "zh-CN"]]) {
   const config = { locales, defaultLocale: "zh-CN" };
   test(`script beats region and order is irrelevant (${locales.join("|")})`, () => {
-    assert.equal(resolveInitialLocale(config, "zh-CN", "en-GB"), "en-US");
-    assert.equal(resolveInitialLocale(config, "zh-CN", "zh-Hant-CN"), "zh-TW");
-    assert.equal(resolveInitialLocale(config, "zh-CN", "zh-Hans-HK"), "zh-CN");
-    withWindow(["en-GB"], () => assert.equal(resolveInitialLocale(config, "zh-CN"), "en-US"));
+    assert.equal(resolveInitialLocale(config, "en-GB"), "en-US");
+    assert.equal(resolveInitialLocale(config, "zh-Hant-CN"), "zh-TW");
+    assert.equal(resolveInitialLocale(config, "zh-Hans-HK"), "zh-CN");
+    withWindow(["en-GB"], () => assert.equal(resolveInitialLocale(config), "en-US"));
     withWindow(["zh-Hans-HK"], () => assert.equal(resolveInitialLocale(config), "zh-CN"));
     withWindow(["zh-Hant-CN"], () => assert.equal(resolveInitialLocale(config), "zh-TW"));
     withWindow(["zh-HK"], () => assert.equal(resolveInitialLocale(config), "zh-TW"));
