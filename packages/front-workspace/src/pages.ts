@@ -27,11 +27,18 @@ export type PageLoaderRegistry = Record<string, () => Promise<{ default: React.C
  * 标题优先级：manifest 显式 `title` > 后端菜单名 > 路径末段。
  * 后端菜单名对列表/配置这类页面最准确（运营改菜单名，页签跟着变），
  * manifest 的 title 留给菜单里没有的 standalone 详情页。
+ *
+ * [routeMap]（后端菜单的 { 路径: component }）用来补**菜单路径 ≠ manifest 路由**的那类错位：
+ * 运营把同一份页面复制成两个入口（消息中心 / 短信管理下的同一页），或两边 path 写法不同
+ * （`/system/sms/sms-channel` vs manifest 的 `/system/sms/channel`）。只按 manifest path 匹配的话，
+ * `store.open()` 直接返回 null —— 点导航没反应，首帧也只剩裸站点名。这里按 component（就是页面 key）
+ * 补一条同 loader 的别名页，标题取该菜单自己的名字。
  */
 export function buildWorkspacePages(
   modules: WorkspaceModuleManifest[],
   registry: PageLoaderRegistry,
   menuTitleByPath: Record<string, string> = {},
+  routeMap: Record<string, string> = {},
 ): WorkspacePage[] {
   const pages: WorkspacePage[] = [];
   for (const module of modules) {
@@ -47,6 +54,14 @@ export function buildWorkspacePages(
         load,
       });
     }
+  }
+  const byKey = new Map(pages.map((page) => [page.key, page]));
+  for (const [menuPath, componentKey] of Object.entries(routeMap)) {
+    if (menuPath.includes(":")) continue; // 菜单里不该出现参数段，出现就不猜
+    const source = byKey.get(componentKey);
+    if (!source) continue; // 模块没装：由导航/权限那边交代，不在这里凭空造页
+    if (pages.some((page) => matchPath(page.path, menuPath))) continue; // 已有页面命中，别抢
+    pages.push({ ...source, key: `${componentKey}@${menuPath}`, path: menuPath, title: menuTitleByPath[menuPath] ?? source.title });
   }
   // 静态段优先于 `:param` 段：`/pay/app` 必须先于 `/privchat/user/:id` 之类的
   // 同长度模式被尝试，否则字面量路径可能被参数模式抢先匹配。
@@ -116,11 +131,16 @@ export function localizeModuleTitles(
  * 差别只有一处，而且是故意的：这里**不用路径末段兜底**。
  * 末段是 slug，写进标签页就是 `list - DeviceAdmin` 这种假页名；首帧宁可退回站点名，
  * 等客户端拿到菜单名再补上（水合后 `resolvePageTitle` 那条才是页签标题的完整优先级）。
+ *
+ * [routeMap] 与 [buildWorkspacePages] 同一份补位：菜单路径和 manifest 路由不一致时，
+ * 按 component（页面 key）找回页面，标题用该菜单自己的名字；目录节点没有页面本体，
+ * 但它在 `menuTitleByPath` 里有名字，也不能只留裸站点名。
  */
 export function titleForWorkspacePath(
   pathname: string,
   modules: WorkspaceModuleManifest[],
   menuTitleByPath: Record<string, string> = {},
+  routeMap: Record<string, string> = {},
 ): string | undefined {
   const path = pathname.replace(/\/+$/, "") || "/";
   const pages = modules.flatMap((module) => module.pages).sort((a, b) => paramCount(a.path) - paramCount(b.path));
@@ -130,7 +150,11 @@ export function titleForWorkspacePath(
     const title = page.title ?? menuTitleByPath[page.path];
     return title?.replace(/:([A-Za-z0-9_]+)/g, (_, name: string) => params[name] ?? "");
   }
-  return undefined;
+  const aliasKey = routeMap[path];
+  const alias = aliasKey ? pages.find((page) => page.key === aliasKey) : undefined;
+  const menuName = menuTitleByPath[path];
+  const fallbackTitleOfAlias = alias ? menuName ?? alias.title : menuName;
+  return fallbackTitleOfAlias?.replace(/:([A-Za-z0-9_]+)/g, "") || undefined;
 }
 
 function fallbackTitle(path: string): string {

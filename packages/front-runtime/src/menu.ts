@@ -34,21 +34,24 @@ export function buildRouteMap(menus: MenuNode[]): Record<string, string> {
  * 默认语言下这就是页签标题的权威来源（运营在后台改菜单名，页签与首帧都跟着变）。
  * 客户端工作区与服务端 `generateMetadata` 都调它，避免两处各写一遍树遍历而漂移。
  * 名称这里**不做 i18n 覆盖**：非默认语言的词条要等客户端拿到词条集，服务端首帧按默认语言出。
+ *
+ * 按**节点自己的名字**记账，而不是按 component 反查：同一个页面常被复制成两个入口
+ * （`/system/sms/sms-channel` 与 `/system/message/message-channel` 都是 `system/sms/channel/index`），
+ * 按 component 取名的话后一条会把前一条覆盖掉，两个页签就只剩一个名字。
+ * 目录节点（type=1）也留一份：它没有页面本体，但首帧与面包屑需要它的名字，
+ * 否则访问一个真实存在的目录路径只剩裸站点名。
  */
 export function buildMenuTitleByPath(menus: MenuNode[]): Record<string, string> {
-  const nameByKey = new Map<string, string>();
-  const walk = (nodes: MenuNode[]) => {
+  const titles: Record<string, string> = {};
+  const walk = (nodes: MenuNode[], base: string) => {
     for (const node of nodes) {
-      if (node.component) nameByKey.set(node.component, node.name);
-      if (node.children?.length) walk(node.children);
+      if (node.status !== 1) continue;
+      const full = joinPath(base, node.path);
+      if ((node.type === 2 && node.component) || node.type === 1) titles[full] = node.name;
+      if (node.children?.length) walk(node.children, full);
     }
   };
-  walk(menus);
-  const titles: Record<string, string> = {};
-  for (const [path, key] of Object.entries(buildRouteMap(menus))) {
-    const name = nameByKey.get(key);
-    if (name) titles[path] = name;
-  }
+  walk(menus, "");
   return titles;
 }
 

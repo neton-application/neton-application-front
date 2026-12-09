@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localizeMenuTitle, localizeMenuTitleByPath, localizeModuleTitles, resolvePageTitle, titleForWorkspacePath } from "./pages.ts";
+import { resolveRoute } from "./route.ts";
+import {
+  buildWorkspacePages,
+  localizeMenuTitle,
+  localizeMenuTitleByPath,
+  localizeModuleTitles,
+  resolvePageTitle,
+  titleForWorkspacePath,
+} from "./pages.ts";
 
 const MODULES = [{
   pages: [
@@ -80,4 +88,50 @@ test("a localized manifest title still resolves through titleForWorkspacePath", 
   const modules = localizeModuleTitles(MODULES, (key) => (key === "title.c.user" ? "Account detail · :id" : undefined));
   assert.equal(titleForWorkspacePath("/c/user/u-9", modules, {}), "Account detail · u-9",
     "placeholder substitution must survive the translation step, otherwise the first frame shows `:id`");
+});
+
+/** 后端菜单里同一个 component 挂在两个路径下（复制入口），或 path 写法与 manifest 不一致。 */
+const MENU_ROUTE_MAP = { "/x/deep": "a.list", "/b/copied": "b.app", "/a/list": "a.list" };
+const loadStub = () => async () => ({ default: () => null });
+
+test("titleForWorkspacePath falls back to the menu route map when the menu path is not a manifest route", () => {
+  assert.equal(titleForWorkspacePath("/x/deep", MODULES, { "/x/deep": "Duplicated list" }, MENU_ROUTE_MAP), "Duplicated list");
+  assert.equal(titleForWorkspacePath("/b/copied", MODULES, {}, MENU_ROUTE_MAP), "Pay apps",
+    "no menu name for that entry: the page's own manifest title still names it");
+  assert.equal(titleForWorkspacePath("/x/deep", MODULES, {}, MENU_ROUTE_MAP), undefined,
+    "an alias with neither a menu name nor a manifest title stays bare — it must not degrade to a slug");
+  assert.equal(titleForWorkspacePath("/x/deep", MODULES, {}, {}), undefined,
+    "without the route map and without a menu entry nothing is invented — the negative control");
+  assert.equal(titleForWorkspacePath("/a/list", MODULES, { "/a/list": "Device list" }, MENU_ROUTE_MAP), "Device list",
+    "a path a manifest page already matches keeps the page's own title (no alias interference)");
+  assert.equal(titleForWorkspacePath("/a/other", MODULES, { "/a/other": "Anything" }, MENU_ROUTE_MAP), "Wildcard",
+    "a real param page outranks a menu name for the same URL");
+});
+
+test("titleForWorkspacePath names a menu directory from the menu table instead of leaving a bare site name", () => {
+  assert.equal(titleForWorkspacePath("/system", MODULES, { "/system": "System" }, {}), "System");
+  assert.equal(titleForWorkspacePath("/nothing/here", MODULES, { "/system": "System" }, MENU_ROUTE_MAP), undefined,
+    "a path that is neither a page nor a menu entry stays unnamed — no slug, no invented title");
+});
+
+test("buildWorkspacePages adds an alias page per menu path that points at an installed page", () => {
+  const registry = { "a.list": loadStub(), "b.app": loadStub() };
+  const pages = buildWorkspacePages(MODULES, registry, { "/x/deep": "Duplicated list" }, MENU_ROUTE_MAP);
+  const alias = pages.find((page) => page.path === "/x/deep");
+  assert.ok(alias, "the copy entry must become openable");
+  assert.equal(alias!.key, "a.list@/x/deep", "the alias keeps its own tab identity");
+  assert.equal(alias!.title, "Duplicated list");
+  assert.equal(alias!.load, registry["a.list"], "same loader as the real route, not a second instance of it");
+  assert.equal(pages.filter((page) => page.path === "/a/list").length, 1, "a path a page already matches must not be aliased twice");
+  assert.ok(resolveRoute(pages, "/x/deep"), "the workspace store can now resolve the menu path");
+});
+
+test("buildWorkspacePages leaves uninstalled components and parameterised menu paths alone", () => {
+  const pages = buildWorkspacePages(MODULES, { "a.list": loadStub() }, {}, {
+    "/x/deep": "a.list", "/ghost/page": "missing.page", "/y/:id": "a.list",
+  });
+  // 只有 registry 里有 loader 的 manifest 页面会进表，别名同理：没装的模块不能凭空出现。
+  assert.deepEqual(pages.map((page) => page.path).sort(), ["/a/list", "/x/deep"]);
+  assert.equal(resolveRoute(pages, "/ghost/page"), null, "a menu entry whose module is not installed stays unopenable");
+  assert.equal(resolveRoute(pages, "/y/1"), null, "a menu path with a `:param` is not aliased");
 });
