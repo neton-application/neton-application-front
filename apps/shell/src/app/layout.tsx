@@ -6,7 +6,7 @@ import "./globals.css";
 // 构建期品牌（NEXT_PUBLIC_NETON_BRAND_*）；运行期的站点名由 useBrand() 读取后覆盖浏览器标题。
 const brandName = process.env.NEXT_PUBLIC_NETON_BRAND_NAME?.trim() || "Neton";
 export const metadata: Metadata = {
-  title: { default: brandName, template: `%s · ${brandName}` },
+  title: { default: brandName, template: `%s - ${brandName}` },
   description: process.env.NEXT_PUBLIC_NETON_BRAND_DESCRIPTION?.trim() || undefined,
 };
 const defaultLocale = process.env.NEXT_PUBLIC_NETON_DEFAULT_LOCALE?.trim() || "zh-CN";

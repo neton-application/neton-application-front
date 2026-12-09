@@ -473,7 +473,6 @@ export function AppShell({
   ui: WorkspaceUiAdapter;
 }) {
   const t = useT("shell");
-  const brand = useBrand("");
   const health = useServiceHealth();
   const [logoutError, setLogoutError] = React.useState(false);
   const pathname = useActivePath();
@@ -567,6 +566,9 @@ export function AppShell({
   const initials = (user.nickname || user.username || "N").slice(0, 1).toUpperCase();
   const activeInstance = instances.find((i) => i.instanceId === activeId);
   const activeTitle = activeInstance ? instanceTitle(activeInstance) : t("nav.page");
+  // 浏览器标题跟着当前工作区页签走：不传就每个页面都是同一个站点名（用户 12-09 报的问题）。
+  // 没有活动实例时（路由不在页签表里）不碰标题，免得把「页面」这种占位词写进标题栏。
+  const brand = useBrand(activeInstance ? activeTitle : undefined);
   const trails = current?.trail
     ? [...current.trail, ...(pathname === current.path ? [] : [activeTitle])]
     : (pathname === "/" ? [t("nav.home")] : [activeTitle]);

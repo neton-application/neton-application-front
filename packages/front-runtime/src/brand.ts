@@ -58,7 +58,7 @@ function loadRuntimeBrand(): Promise<Partial<Brand>> {
 
 /**
  * 当前品牌。首帧用构建期值（不闪空白），运行期配置到达后更新，并同步浏览器标题。
- * 传入 [pageTitle] 时同时设置浏览器标题（`""` 表示只显示品牌名）；不传则不碰标题。
+ * 传入 [pageTitle] 时按「页面标题 - 站点名」设置浏览器标题（`""` 表示只显示站点名）；不传则不碰标题。
  */
 export function useBrand(pageTitle?: string): Brand {
   const [brand, setBrand] = React.useState<Brand>(buildBrand);
@@ -79,9 +79,16 @@ export function useBrand(pageTitle?: string): Brand {
     });
     return () => { cancelled = true; };
   }, []);
+  const title = pageTitle === undefined ? undefined : (pageTitle ? `${pageTitle} - ${brand.name}` : brand.name);
   React.useEffect(() => {
-    if (pageTitle === undefined) return;
-    document.title = pageTitle ? `${pageTitle} · ${brand.name}` : brand.name;
-  }, [pageTitle, brand.name]);
+    if (title === undefined) return;
+    const apply = () => { if (document.title !== title) document.title = title; };
+    apply();
+    // Next 的水合 metadata 在我们写完之后再直接改 <head> 里的 title 节点（不走 document.title
+    // 赋值器），实测会把标题打回裸站点名；所以盯住节点，被覆写就落回本页标题，而不是靠不确定的延时。
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [title]);
   return brand;
 }
