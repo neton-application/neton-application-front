@@ -16,7 +16,8 @@
     "./brand": "./src/brand.ts",
     "./health": "./src/health.ts",
     "./permission": "./src/permission.ts",
-    "./captcha": "./src/captcha.tsx"
+    "./captcha": "./src/captcha.tsx",
+    "./server": "./src/server.ts"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.0.0",

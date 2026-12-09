@@ -13,7 +13,7 @@ export {
   instanceTitle,
   type WorkspaceNavigation,
 } from "./context";
-export { buildWorkspacePages, type PageLoaderRegistry, type WorkspaceModuleManifest } from "./pages";
+export { buildWorkspacePages, resolvePageTitle, titleForWorkspacePath, type PageLoaderRegistry, type WorkspaceModuleManifest } from "./pages";
 export { WorkspaceHost, WorkspaceLabelsProvider, useCloseGuard, defaultWorkspaceLabels, type WorkspaceUiAdapter, type WorkspaceKitNavigation, type WorkspaceLabels } from "./host";
 export { WorkspaceLink, useWorkspaceLinkDelegation, type WorkspaceLinkProps } from "./link";
 export { createBrowserHistoryHost, type BrowserHistoryHostOptions } from "./host-history";

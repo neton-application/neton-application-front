@@ -1,3 +1,4 @@
+import { matchPath } from "./route";
 import type { WorkspacePage } from "./types";
 
 /**
@@ -41,7 +42,7 @@ export function buildWorkspacePages(
         key: page.key,
         path: page.path,
         identity: page.identity ?? [],
-        title: page.title ?? menuTitleByPath[page.path] ?? fallbackTitle(page.path),
+        title: resolvePageTitle(page, menuTitleByPath),
         standalone: Boolean(page.standalone),
         load,
       });
@@ -55,6 +56,40 @@ export function buildWorkspacePages(
 
 function paramCount(path: string): number {
   return path.split("/").filter((s) => s.startsWith(":")).length;
+}
+
+/** 单页标题：优先级同 [buildWorkspacePages]（manifest `title` > 后端菜单名 > 路径末段）。 */
+export function resolvePageTitle(
+  page: { path: string; title?: string },
+  menuTitleByPath: Record<string, string> = {},
+): string {
+  return page.title ?? menuTitleByPath[page.path] ?? fallbackTitle(page.path);
+}
+
+/**
+ * 路径 → 页面标题，服务端首帧用（无 JS 时标签页就得靠它）。
+ *
+ * 与 [buildWorkspacePages] 同源：静态段先于 `:param` 段匹配（同一个排序口径），标题里的 `:name`
+ * 占位换成实际参数（客户端 `defaultTitleOf` 同款替换，否则 standalone 详情页首帧会露出「账号详情 · :id」）。
+ *
+ * 差别只有一处，而且是故意的：这里**不用路径末段兜底**。
+ * 末段是 slug，写进标签页就是 `list - DeviceAdmin` 这种假页名；首帧宁可退回站点名，
+ * 等客户端拿到菜单名再补上（水合后 `resolvePageTitle` 那条才是页签标题的完整优先级）。
+ */
+export function titleForWorkspacePath(
+  pathname: string,
+  modules: WorkspaceModuleManifest[],
+  menuTitleByPath: Record<string, string> = {},
+): string | undefined {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const pages = modules.flatMap((module) => module.pages).sort((a, b) => paramCount(a.path) - paramCount(b.path));
+  for (const page of pages) {
+    const params = matchPath(page.path, path);
+    if (!params) continue;
+    const title = page.title ?? menuTitleByPath[page.path];
+    return title?.replace(/:([A-Za-z0-9_]+)/g, (_, name: string) => params[name] ?? "");
+  }
+  return undefined;
 }
 
 function fallbackTitle(path: string): string {
