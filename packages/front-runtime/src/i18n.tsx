@@ -15,8 +15,12 @@
  */
 
 import * as React from "react";
-import { matchLocale, resolveInitialLocale } from "./locale-resolution";
+import { LOCALE_STORAGE_KEY, matchLocale, resolveInitialLocale, type I18nConfig } from "./locale-resolution";
+import { formatMessage } from "./format-message";
 import { setFormatLocale } from "./types";
+
+export { i18nConfigFromEnv, INTERNATIONAL_LOCALE, LOCALE_STORAGE_KEY, matchAcceptLanguage, parseAcceptLanguage, resolveRequestLocale } from "./locale-resolution";
+export type { I18nConfig, RequestLocaleInput } from "./locale-resolution";
 
 export type Messages = Record<string, string>;
 export type MessageLoader = () => Promise<{ default: Messages }>;
@@ -25,21 +29,10 @@ export type LocaleRegistry = Record<string, Record<string, MessageLoader>>;
 /** namespace → locale → messages（随包静态打入的词条，如宿主与基础包） */
 export type StaticCatalogs = Record<string, Record<string, Messages>>;
 
-export interface I18nConfig {
-  locales: string[];
-  defaultLocale: string;
-  /** 展示时区；缺省用浏览器时区。服务端一律以 UTC 时间戳传输。 */
-  timeZone?: string;
-}
 
-const STORAGE_KEY = "neton.locale";
-
-/** 构建期配置：NEXT_PUBLIC_NETON_LOCALES（逗号分隔）、NEXT_PUBLIC_NETON_DEFAULT_LOCALE、NEXT_PUBLIC_NETON_TIME_ZONE。 */
-export function i18nConfigFromEnv(): I18nConfig {
-  const locales = (process.env.NEXT_PUBLIC_NETON_LOCALES ?? "zh-CN,en-US").split(",").map((s) => s.trim()).filter(Boolean);
-  const defaultLocale = process.env.NEXT_PUBLIC_NETON_DEFAULT_LOCALE?.trim() || locales[0] || "zh-CN";
-  return { locales, defaultLocale, timeZone: process.env.NEXT_PUBLIC_NETON_TIME_ZONE?.trim() || undefined };
-}
+const STORAGE_KEY = LOCALE_STORAGE_KEY;
+/** 同一份选择也写进 Cookie：服务端首帧读不到 localStorage，只有 Cookie 能让手选语言活过刷新。 */
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 /** Authenticated: saved preference, then site default. Anonymous: explicit local choice, browser, default. */
 export { resolveInitialLocale } from "./locale-resolution";
@@ -47,31 +40,7 @@ export { resolveInitialLocale } from "./locale-resolution";
 // ---------------------------------------------------------------------------
 // 模板
 
-/** 渲染一条模板。导出给测试与非 React 场景（如 manifest 标题）使用。 */
-export function formatMessage(template: string, params: Record<string, unknown> | undefined, locale: string): string {
-  if (!params) return template;
-  return template.replace(
-    /\{(\w+)(?:,\s*plural,\s*((?:[^{}]|\{[^{}]*\})*))?\}/g,
-    (whole, name: string, plural: string | undefined) => {
-      const value = params[name];
-      if (plural === undefined) return value === undefined || value === null ? whole : String(value);
-      const n = Number(value);
-      const options = parsePluralOptions(plural);
-      const exact = options[`=${n}`];
-      const category = new Intl.PluralRules(locale).select(n);
-      const chosen = exact ?? options[category] ?? options.other ?? "";
-      return chosen.replace(/#/g, new Intl.NumberFormat(locale).format(n));
-    },
-  );
-}
-
-function parsePluralOptions(body: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  const re = /(=?\w+)\s*\{([^{}]*)\}/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(body))) out[m[1]] = m[2];
-  return out;
-}
+export { formatMessage, parsePluralOptions } from "./format-message";
 
 // ---------------------------------------------------------------------------
 // Provider
@@ -93,6 +62,7 @@ export function I18nProvider({
   catalogs = {},
   siteLocale,
   userLocale,
+  initialLocale,
   children,
 }: {
   config: I18nConfig;
@@ -108,11 +78,17 @@ export function I18nProvider({
    * 空串 / null 表示未设置（回站点默认）。
    */
   userLocale?: string | null;
+  /**
+   * 服务端按请求协商出的语种（`Accept-Language` + 手选 Cookie）：根布局算好后传进来，
+   * 让正文与水合后的语言一致，不再「首帧站点语种、挂载后浏览器语种」闪一次。
+   */
+  initialLocale?: string;
   children: React.ReactNode;
 }) {
-  // 首帧：服务端/客户端都先落在后台站点语言上（无效值回退默认），挂载后再叠加个人偏好与浏览器协商。
+  // 首帧：服务端协商值 > 个人偏好 > 后台站点语言 > 默认语言；挂载后再叠加本地手选与浏览器协商。
   const [locale, setLocaleState] = React.useState(
-    () => matchLocale(userLocale ?? undefined, config.locales) ?? matchLocale(siteLocale, config.locales) ?? config.defaultLocale,
+    () => matchLocale(initialLocale, config.locales) ?? matchLocale(userLocale ?? undefined, config.locales)
+      ?? matchLocale(siteLocale, config.locales) ?? config.defaultLocale,
   );
   const manual = React.useRef<string | undefined>(undefined);
   const previousUser = React.useRef(userLocale);
@@ -122,12 +98,20 @@ export function I18nProvider({
 
   // 首次挂载后再读本地偏好与浏览器协商；个人偏好（userLocale）异步到达后重新解析并覆盖。
   // Identity-scoped host keys reset manual state on account changes. A late site default is not a user choice.
+  const serverLocale = matchLocale(initialLocale, config.locales);
   React.useEffect(() => {
     // Only explicit local choices are persisted; a late site default must not mask browser negotiation.
     if (previousUser.current !== userLocale) manual.current = undefined;
     previousUser.current = userLocale;
-    setLocaleState(manual.current ?? resolveInitialLocale(config, siteLocale, userLocale));
-  }, [config, siteLocale, userLocale]);
+    // 匿名：手选 > 服务端按请求协商的那一份（Cookie / Accept-Language）> 站点语言。
+    // 已登录：一律以账号偏好为准 —— `null`（未设置）也不得沿用上一个账号留下的本地缓存。
+    const saved = typeof window === "undefined"
+      ? undefined
+      : matchLocale(window.localStorage.getItem(STORAGE_KEY) ?? undefined, config.locales);
+    setLocaleState(userLocale === undefined
+      ? manual.current ?? saved ?? serverLocale ?? resolveInitialLocale(config, siteLocale, userLocale)
+      : manual.current ?? resolveInitialLocale(config, siteLocale, userLocale));
+  }, [config, siteLocale, userLocale, serverLocale]);
   React.useEffect(() => {
     document.documentElement.lang = locale;
     setFormatLocale(locale, config.timeZone);
@@ -166,6 +150,7 @@ export function I18nProvider({
     if (!config.locales.includes(next)) return;
     manual.current = next;
     window.localStorage.setItem(STORAGE_KEY, next);
+    document.cookie = `${STORAGE_KEY}=${encodeURIComponent(next)};path=/;max-age=${COOKIE_MAX_AGE};samesite=lax`;
     setLocaleState(next);
   }, [config.locales]);
 

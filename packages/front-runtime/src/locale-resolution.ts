@@ -1,4 +1,24 @@
-import type { I18nConfig } from "./i18n";
+/**
+ * 语种解析（纯函数，服务端与客户端共用）。
+ *
+ * 🔴 这里不能出现 React，也不能被 `i18n.tsx`（`"use client"`）之外的服务端代码反过来经 `i18n.tsx` 取用：
+ * 客户端模块的导出在 RSC 里是引用代理，服务端一调就报错。`generateMetadata` 要用 [i18nConfigFromEnv] 与
+ * [resolveRequestLocale]，一律走 `@neton/application-front-runtime/locale-resolution` 这条子路径。
+ */
+export interface I18nConfig {
+  locales: string[];
+  defaultLocale: string;
+  /** 展示时区；缺省用浏览器时区。服务端一律以 UTC 时间戳传输。 */
+  timeZone?: string;
+}
+
+/** 构建期配置：NEXT_PUBLIC_NETON_LOCALES（逗号分隔）、NEXT_PUBLIC_NETON_DEFAULT_LOCALE、NEXT_PUBLIC_NETON_TIME_ZONE。 */
+export function i18nConfigFromEnv(): I18nConfig {
+  const locales = (process.env.NEXT_PUBLIC_NETON_LOCALES ?? "zh-CN,en-US").split(",").map((s) => s.trim()).filter(Boolean);
+  const defaultLocale = process.env.NEXT_PUBLIC_NETON_DEFAULT_LOCALE?.trim() || locales[0] || "zh-CN";
+  return { locales, defaultLocale, timeZone: process.env.NEXT_PUBLIC_NETON_TIME_ZONE?.trim() || undefined };
+}
+
 
 // A single tag, never an Accept-Language header/list. Candidate order is not a language policy.
 export function matchLocale(preference: string | undefined, locales: string[]): string | undefined {
@@ -17,6 +37,75 @@ export function matchLocale(preference: string | undefined, locales: string[]): 
   }
   return candidates.filter((c) => c.tag.language === tag.language && (!tag.script || c.tag.maximize().script === tag.script))
     .sort((a, b) => Number(b.tag.toString() === tag.language) - Number(a.tag.toString() === tag.language) || a.value.localeCompare(b.value))[0]?.value;
+}
+
+/** 国际默认语言：浏览器与个人偏好都没表态、站点语言又不可用时落这里（不是站点写死的中文）。 */
+export const INTERNATIONAL_LOCALE = "en-US";
+
+/** 本地手选语言的持久化键：localStorage 给水合后用，同名 Cookie 让服务端首帧也看得见。 */
+export const LOCALE_STORAGE_KEY = "neton.locale";
+
+export interface RequestLocaleInput {
+  config: I18nConfig;
+  /** 请求头的原文 `Accept-Language`（服务端唯一能拿到的浏览器语言信号）。 */
+  acceptLanguage?: string | null;
+  /** 上一回合写下的 `neton.locale` Cookie：匿名手选，作用域是这台浏览器。 */
+  savedLocale?: string | null;
+  /** 后台「站点语言」：运营给的全站默认，只在无人表态时兜底。 */
+  siteLocale?: string | null;
+  /**
+   * 登录账号的服务端偏好。三态同 [resolveInitialLocale]：`undefined` = 匿名，
+   * `null` / 空串 = 已登录但没设置（此时不得沿用上一个账号的本地选择）。
+   */
+  userLocale?: string | null;
+}
+
+/**
+ * 服务端首帧的语种：优先级与客户端 [resolveInitialLocale] 逐条对齐。
+ *
+ * 客户端那份读 `navigator.languages` 与 localStorage，服务端读不到，只能靠请求头与 Cookie；
+ * 两边顺序必须一致，否则英文浏览器就是「首帧中文 → 水合后英文」的闪一次。
+ * 末端兜底给 [INTERNATIONAL_LOCALE]（国际规范默认英语），不再落 `locales[0]`。
+ */
+export function resolveRequestLocale(input: RequestLocaleInput): string {
+  const { config, acceptLanguage, savedLocale, siteLocale, userLocale } = input;
+  const international = matchLocale(INTERNATIONAL_LOCALE, config.locales) ?? config.defaultLocale;
+  const fallback = matchLocale(siteLocale ?? undefined, config.locales) ?? international;
+  if (userLocale !== undefined) return matchLocale(userLocale ?? undefined, config.locales) ?? fallback;
+  const saved = matchLocale(savedLocale ?? undefined, config.locales);
+  if (saved) return saved;
+  return matchAcceptLanguage(acceptLanguage, config.locales) ?? fallback;
+}
+
+/**
+ * `Accept-Language` → 受支持语言（RFC 7231 口径：q 值降序，缺省 q=1，q=0 视为排除）。
+ * 通配 `*` 表示「任何都行」，不构成语言偏好，交给站点/国际默认兜底。
+ */
+export function matchAcceptLanguage(header: string | null | undefined, locales: string[]): string | undefined {
+  for (const tag of parseAcceptLanguage(header)) {
+    if (tag === "*") continue;
+    const matched = matchLocale(tag, locales);
+    if (matched) return matched;
+  }
+  return undefined;
+}
+
+/** 解析请求头为语言标签数组（按 q 降序、同 q 保持原序）。畸形片段丢弃，不抛。 */
+export function parseAcceptLanguage(header: string | null | undefined): string[] {
+  if (!header) return [];
+  const seen = new Set<string>();
+  const items = header.split(",").map((raw, index) => {
+    const [tag, ...params] = raw.trim().split(";");
+    let q = 1;
+    for (const param of params) {
+      const [name, value] = param.split("=");
+      if (name?.trim().toLowerCase() !== "q") continue;
+      const parsed = Number(value?.trim());
+      q = Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : 0;
+    }
+    return { tag: tag?.trim().replaceAll("_", "-"), q, index };
+  }).filter((item): item is { tag: string; q: number; index: number } => Boolean(item.tag) && item.q > 0 && !seen.has(item.tag) && (seen.add(item.tag), true));
+  return items.sort((a, b) => b.q - a.q || a.index - b.index).map((item) => item.tag);
 }
 
 export function resolveInitialLocale(config: I18nConfig, siteLocale?: string, userLocale?: string | null): string {

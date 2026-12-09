@@ -66,6 +66,47 @@ export function resolvePageTitle(
   return page.title ?? menuTitleByPath[page.path] ?? fallbackTitle(page.path);
 }
 
+/** 单个菜单名的词条覆盖：`menu.<页面 key>` > `menu.<路径>` > 后端原文。 */
+export function localizeMenuTitle(
+  path: string,
+  name: string,
+  routeMap: Record<string, string>,
+  lookup: (key: string) => string | undefined,
+): string {
+  const key = routeMap[path];
+  return (key && lookup(`menu.${key}`)) || lookup(`menu.${path}`) || name;
+}
+
+/**
+ * 菜单名按语言换词条（规则见 [localizeMenuTitle]）。
+ *
+ * 默认语言整条跳过（调用方判 `useIsDefaultLocale` / `isDefaultLocale`）：那一档页名就该是
+ * 后台菜单原文，运营改的名照旧生效。服务端首帧与客户端页签共用这一份映射，
+ * 否则两边各写一遍树形回退，水合前后就不是同一个值。
+ */
+export function localizeMenuTitleByPath(
+  menuTitleByPath: Record<string, string>,
+  routeMap: Record<string, string>,
+  lookup: (key: string) => string | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [path, name] of Object.entries(menuTitleByPath)) {
+    out[path] = localizeMenuTitle(path, name, routeMap, lookup);
+  }
+  return out;
+}
+
+/** manifest 显式标题按语言换词条（`title.<页面 key>`，没有词条保留原文）。规则同上。 */
+export function localizeModuleTitles(
+  modules: WorkspaceModuleManifest[],
+  lookup: (key: string) => string | undefined,
+): WorkspaceModuleManifest[] {
+  return modules.map((module) => ({
+    ...module,
+    pages: module.pages.map((page) => (page.title ? { ...page, title: lookup(`title.${page.key}`) ?? page.title } : page)),
+  }));
+}
+
 /**
  * 路径 → 页面标题，服务端首帧用（无 JS 时标签页就得靠它）。
  *

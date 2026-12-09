@@ -10,7 +10,7 @@
  * 而不是把请求打到 Next 自己的 origin 上（同源反代只存在于浏览器侧）。
  */
 import { createHash } from "node:crypto";
-import { buildMenuTitleByPath } from "./menu";
+import { buildMenuTitleByPath, buildRouteMap } from "./menu";
 import type { PermissionInfo } from "./types";
 
 const FETCH_TIMEOUT_MS = 2_000;
@@ -69,7 +69,22 @@ export async function getSiteBrandServer(): Promise<ServerSiteBrand> {
   }
 }
 
-const menuCache = new Map<string, { at: number; titles: Record<string, string> }>();
+const menuCache = new Map<string, { at: number; value: WorkspaceTitles }>();
+
+/** 首帧页名要的两份菜单派生表 + 账号本人语言（有会话时）。 */
+export interface WorkspaceTitles {
+  /** { 路由路径: 菜单名 }（后端原文，未做 i18n 覆盖）。 */
+  menuTitleByPath: Record<string, string>;
+  /** { 路由路径: 页面 component key }：`menu.<key>` 词条的索引，缺了它只能按路径命中。 */
+  routeMap: Record<string, string>;
+  /**
+   * `system_users.locale`。三态：`undefined` = 匿名 / 拿不到（不得覆盖本地手选），
+   * `null` / 空串 = 已登录但未设置（此时也不沿用上一个账号的本地选择）。
+   */
+  userLocale?: string | null;
+}
+
+const EMPTY_TITLES: WorkspaceTitles = { menuTitleByPath: {}, routeMap: {} };
 
 /** 会话 Cookie 的指纹做缓存键：菜单名按人不同，键里绝不能出现凭据本身。 */
 function cookieKey(cookie: string): string {
@@ -77,32 +92,56 @@ function cookieKey(cookie: string): string {
 }
 
 /**
- * 当前会话可见页面的 { 路由路径: 菜单名 }（默认语言原文）。
+ * 当前会话可见页面的 { 路由路径: 菜单名 } 与 { 路径: 页面 key }（默认语言原文）+ 本人语言偏好。
  *
- * 无 Cookie / 后端 401 / 超时都返回 `{}` —— 首帧宁可退回站点名，也不能把页面打挂。
+ * 无 Cookie / 后端 401 / 超时都返回空表 —— 首帧宁可退回站点名，也不能把页面打挂。
+ * 语言偏好在匿名时是 `undefined`：匿名只能靠浏览器与本地手选，不能凭空造一个「未设置」。
  */
-export async function getMenuTitlesServer(cookie: string | null | undefined): Promise<Record<string, string>> {
+export async function getWorkspaceTitlesServer(cookie: string | null | undefined): Promise<WorkspaceTitles> {
   const base = serverBackendUrl();
-  if (!base || !cookie || skipBackendAtThisPhase()) return {};
+  if (!base || !cookie || skipBackendAtThisPhase()) return EMPTY_TITLES;
   const key = cookieKey(cookie);
   const hit = menuCache.get(key);
-  if (hit && Date.now() - hit.at < MENU_TTL_MS) return hit.titles;
-  let titles: Record<string, string> = {};
+  if (hit && Date.now() - hit.at < MENU_TTL_MS) return hit.value;
+  let value: WorkspaceTitles = EMPTY_TITLES;
   try {
-    const res = await fetch(`${base}/admin/system/auth/get-permission-info`, {
-      cache: "no-store",
-      headers: { cookie },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    const body = (await res.json()) as { code?: number; data?: PermissionInfo };
-    if (res.ok && body.code === 0 && body.data?.menus) titles = buildMenuTitleByPath(body.data.menus);
+    // 两条并发：菜单（页名原文 + `menu.<key>` 索引）与本人语言偏好。后者是客户端 `loadUserLocale`
+    // 用的同一个接口 —— `get-permission-info` 的 user 里没有 locale，别去猜它的字段。
+    const [info, profile] = await Promise.all([
+      fetchJson<{ code?: number; data?: PermissionInfo }>(`${base}/admin/system/auth/get-permission-info`, cookie),
+      fetchJson<{ code?: number; data?: { id?: string | number; locale?: string } }>(`${base}/admin/system/user/profile/get`, cookie),
+    ]);
+    if (info?.code === 0 && info.data?.menus) {
+      value = {
+        menuTitleByPath: buildMenuTitleByPath(info.data.menus),
+        routeMap: buildRouteMap(info.data.menus),
+      };
+    }
+    if (profile?.code === 0 && profile.data) {
+      // 有资料即已登录：偏好没填是 `null`（不得沿用这台浏览器的旧手选）；401 / 失败留 `undefined` = 匿名。
+      value = { ...value, userLocale: profile.data.locale?.trim() || null };
+    }
   } catch {
-    return {}; // 同上：拿不到菜单就不写页面名
+    return EMPTY_TITLES; // 同上：拿不到菜单就不写页面名
   }
   if (menuCache.size >= MENU_CACHE_MAX) {
     const oldest = menuCache.keys().next().value;
     if (oldest !== undefined) menuCache.delete(oldest);
   }
-  menuCache.set(key, { at: Date.now(), titles });
-  return titles;
+  menuCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+/** 只读 JSON 取数：非 2xx / 解析失败 / 超时一律 `null`，页面标题宁可退回站点名也不能 500。 */
+async function fetchJson<T>(url: string, cookie: string): Promise<T | null> {
+  try {
+    const res = await fetch(url, {
+      cache: "no-store",
+      headers: { cookie },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
 }
