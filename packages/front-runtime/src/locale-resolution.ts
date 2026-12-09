@@ -45,6 +45,20 @@ export const INTERNATIONAL_LOCALE = "en-US";
 /** 本地手选语言的持久化键：localStorage 给水合后用，同名 Cookie 让服务端首帧也看得见。 */
 export const LOCALE_STORAGE_KEY = "neton.locale";
 
+/**
+ * 服务端首帧只看得见 Cookie，看不见 localStorage。这台浏览器的手选还在本地、Cookie 却没了
+ * （隐私清理、换子域首访、Cookie 被拒）时，服务端只能按 `Accept-Language` 出帧，水合后再被
+ * 本地手选拽回去 —— 就是「先英文后中文」闪一次。挂载时把手选补写回去，下一帧起两边一致。
+ *
+ * 已有同名 Cookie 就不动：另一处写入代表更新的意图，覆盖它会把别的标签页的选择抹掉。
+ */
+export function ensureLocaleCookie(locale: string, maxAgeSeconds: number): void {
+  if (!locale || typeof document === "undefined") return;
+  const prefix = `${LOCALE_STORAGE_KEY}=`;
+  for (const pair of document.cookie.split(";")) if (pair.trim().startsWith(prefix)) return;
+  document.cookie = `${prefix}${encodeURIComponent(locale)};path=/;max-age=${maxAgeSeconds};samesite=lax`;
+}
+
 export interface RequestLocaleInput {
   config: I18nConfig;
   /** 请求头的原文 `Accept-Language`（服务端唯一能拿到的浏览器语言信号）。 */

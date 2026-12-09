@@ -15,7 +15,7 @@
  */
 
 import * as React from "react";
-import { LOCALE_STORAGE_KEY, matchLocale, resolveInitialLocale, type I18nConfig } from "./locale-resolution";
+import { ensureLocaleCookie, LOCALE_STORAGE_KEY, matchLocale, resolveInitialLocale, type I18nConfig } from "./locale-resolution";
 import { formatMessage } from "./format-message";
 import { setFormatLocale } from "./types";
 
@@ -102,6 +102,9 @@ export function I18nProvider({
     const saved = typeof window === "undefined"
       ? undefined
       : matchLocale(window.localStorage.getItem(STORAGE_KEY) ?? undefined, config.locales);
+    // 匿名手选活在 localStorage，服务端只看 Cookie：Cookie 缺失时首帧会按浏览器出、水合后被手选拽回去。
+    // 已登录不补：账号偏好才是主，把上一个账号留在本地的选择写进 Cookie 反而会被登出后的首帧读到。
+    if (userLocale === undefined && saved) ensureLocaleCookie(saved, COOKIE_MAX_AGE);
     setLocaleState(userLocale === undefined
       ? manual.current ?? saved ?? serverLocale ?? resolveInitialLocale(config, userLocale)
       : manual.current ?? resolveInitialLocale(config, userLocale));
