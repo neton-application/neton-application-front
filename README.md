@@ -10,7 +10,7 @@
 - `packages/front-runtime` — envelope HTTP client、会话、权限判定、i18n、品牌、格式化
 - `packages/front-kit` — UI 组件唯一属地（shadcn/Base UI 只进这里）
 - `packages/front-resource` — 通用资源页（列表 / 表单 / 详情）
-- `packages/front-workspace` — 页签工作区（按用户隔离持久化，退出即清）
+- `../neton-application-front-workspace` — 独立页签工作区（按用户隔离持久化，退出即清）
 
 业务模块是独立仓库（`neton-application-front-<模块>`），以 `file:` 依赖装配，清单在
 `apps/shell/front.modules.ts`。

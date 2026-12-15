@@ -67,6 +67,7 @@ const { default: packages } = (await import(pathToFileURL(path.join(shellDir, "f
 for (const pkg of packages) {
   const manifestPath = shellRequire.resolve(`${pkg}/manifest`);
   const manifest = ((await import(pathToFileURL(manifestPath).href)) as { default: FrontModuleManifest }).default;
+  if (!manifest.pages.length && !manifest.locales?.length) continue;
   const pagesDir = path.join(path.dirname(manifestPath), "pages");
   if (!manifest.locales?.length) {
     const count = walk(pagesDir).reduce((n, f) => n + hardcodedCjk(f).length, 0);

@@ -23,7 +23,7 @@
     "@neton/application-front-resource": "workspace:*",
     "@neton/application-front-runtime": "workspace:*",
     "@neton/application-front-system": "file:../../../neton-application-front-system",
-    "@neton/application-front-workspace": "workspace:*",
+    "@neton/application-front-workspace": "file:../../../neton-application-front-workspace",
     "@tanstack/react-query": "^5.104.2",
     "lucide-react": "^1.57.0",
     "next": "16.4.5",
