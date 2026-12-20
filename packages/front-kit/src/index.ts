@@ -1,5 +1,6 @@
 export { cn } from "./cn";
 export * from "./icons";
+export { resolveMenuIcon } from "./menu-icons";
 export * from "./components/button";
 export * from "./components/input";
 export * from "./components/select";

@@ -5,6 +5,7 @@ import { AppWindow, ArrowUpRight, Boxes, KeyRound, Menu as MenuIcon, ShieldCheck
 import { useSession } from "@neton/application-front-runtime/client-context";
 import { useFormat, useT } from "@neton/application-front-runtime/i18n";
 import { buildNav, type NavItem } from "@neton/application-front-runtime/menu";
+import { resolveMenuIcon } from "@neton/application-front-kit";
 import { installedModules } from "@/generated/modules.generated";
 
 function leafItems(items: NavItem[]): NavItem[] {
@@ -66,13 +67,16 @@ export default function Dashboard() {
             <span className="rounded-full bg-[var(--primary-soft)] px-2.5 py-1 text-xs font-bold text-[var(--primary)]">{fmt.number(pages.length)}</span>
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {pages.slice(0, 6).map((page, index) => (
-              <WorkspaceLink key={page.path} to={page.path} className="group flex items-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 transition-colors hover:bg-[var(--muted)]">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--muted)] text-sm font-bold text-[var(--foreground)]">{String(index + 1).padStart(2, "0")}</span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-[var(--foreground)]">{page.name}</span><span className="mt-0.5 block truncate text-xs text-[var(--muted-foreground)]">{page.path}</span></span>
+            {pages.slice(0, 6).map((page) => {
+              const Icon = resolveMenuIcon(page.path, page.icon);
+              return (
+                <WorkspaceLink key={page.path} to={page.path} className="group flex items-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 transition-colors hover:bg-[var(--muted)]">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--muted)] text-sm font-bold text-[var(--foreground)]"><Icon size={19} aria-hidden /></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-[var(--foreground)]">{page.name}</span><span className="mt-0.5 block truncate text-xs text-[var(--muted-foreground)]">{page.path}</span></span>
                 <ArrowUpRight size={15} className="text-[var(--muted-foreground)] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" />
-              </WorkspaceLink>
-            ))}
+                </WorkspaceLink>
+              );
+            })}
           </div>
         </div>
 

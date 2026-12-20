@@ -13,46 +13,26 @@ import {
   type WorkspacePage,
   type WorkspaceUiAdapter,
 } from "@neton/application-front-workspace";
-import type { LucideIcon } from "lucide-react";
 import {
-  Activity,
-  AppWindow,
   Bell,
-  BookOpen,
-  Boxes,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleDot,
   Command,
-  ContactRound,
-  CreditCard,
-  Database,
-  FileText,
   Home,
-  IdCard,
-  LogIn,
   LogOut,
   List,
-  Mail,
   Maximize2,
   Menu,
-  MessageCircle,
   Minimize2,
   Moon,
-  Network,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
   Search,
-  Settings,
-  Share2,
   ShieldCheck,
-  Smartphone,
   Sun,
   UserRound,
-  UsersRound,
-  Wrench,
   X,
   KeyRound,
 } from "lucide-react";
@@ -66,7 +46,7 @@ import { useT } from "@neton/application-front-runtime/i18n";
 import { WorkspaceStore } from "@neton/application-front-workspace";
 import { LocaleSwitcher } from "./locale-switcher";
 import { ServiceStatus } from "./service-status";
-import { cn, useModalFocus } from "@neton/application-front-kit";
+import { cn, resolveMenuIcon, useModalFocus } from "@neton/application-front-kit";
 import { BrandMark } from "./brand-mark";
 
 type FrontUser = PermissionInfo["user"];
@@ -77,32 +57,6 @@ interface FlatNavItem {
   path: string;
   icon?: string | null;
   trail: string[];
-}
-
-const iconMap: Record<string, LucideIcon> = {
-  setting: Settings,
-  tool: Wrench,
-  user: UserRound,
-  team: UsersRound,
-  menu: Menu,
-  apartment: Network,
-  idcard: IdCard,
-  book: BookOpen,
-  notification: Bell,
-  "file-text": FileText,
-  login: LogIn,
-  message: MessageCircle,
-  mobile: Smartphone,
-  mail: Mail,
-  "share-alt": Share2,
-  "pay-circle": CreditCard,
-  appstore: Boxes,
-  database: Database,
-};
-
-function resolveIcon(value?: string | null): LucideIcon {
-  const raw = value?.split(":").pop()?.replace(/-outlined$/, "") ?? "";
-  return iconMap[raw] ?? CircleDot;
 }
 
 function flattenNav(items: NavItem[], parents: string[] = []): FlatNavItem[] {
@@ -144,7 +98,7 @@ function NavBranch({
   const active = pathname === item.path || pathname.startsWith(`${item.path}/`);
   const hasChildren = Boolean(item.children?.length);
   const [open, setOpen] = React.useState(active);
-  const Icon = resolveIcon(item.icon);
+  const Icon = resolveMenuIcon(item.path, item.icon);
 
   React.useEffect(() => {
     if (active) setOpen(true);
@@ -423,7 +377,7 @@ function CommandPalette({
         </div>
         <div className="max-h-[360px] overflow-y-auto p-2">
           {results.length ? results.map((item) => {
-            const Icon = resolveIcon(item.icon);
+            const Icon = resolveMenuIcon(item.path, item.icon);
             return (
               <button
                 key={item.path}
