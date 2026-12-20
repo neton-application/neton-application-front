@@ -59,6 +59,8 @@ export interface FrontModuleManifest {
   /** 依赖的其他模块 id，构建期校验存在性 */
   requires?: string[];
   pages: FrontPageManifest[];
+  /** 旧服务端仍可能返回的已下线菜单组件。 */
+  retiredMenuKeys?: string[];
   locales?: FrontLocaleManifest[];
   contributions?: FrontContribution[];
 }

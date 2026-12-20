@@ -1,5 +1,16 @@
 import type { MenuNode } from "./types";
 
+/** 只移除明确下线的页面，保留未识别的扩展菜单和独立目录。 */
+export function withoutRetiredMenus(menus: MenuNode[], retired: ReadonlySet<string>): MenuNode[] {
+  if (!retired.size) return menus;
+  return menus.flatMap((node) => {
+    if (node.type === 2 && node.component && retired.has(node.component)) return [];
+    if (!node.children?.length) return [node];
+    const children = withoutRetiredMenus(node.children, retired);
+    return node.type === 1 && !children.length ? [] : [{ ...node, children }];
+  });
+}
+
 export interface NavItem {
   name: string;
   path: string;

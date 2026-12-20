@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildMenuTitleByPath, buildRouteMap } from "./menu.ts";
+import { buildMenuTitleByPath, buildRouteMap, buildNav, withoutRetiredMenus } from "./menu.ts";
 import type { MenuNode } from "./types.ts";
 
 const node = (over: Partial<MenuNode> & { name: string }): MenuNode => ({
@@ -46,4 +46,17 @@ test("buildMenuTitleByPath names directory nodes so a real path never shows a ba
   assert.equal(titles["/system/sms"], "短信管理");
   assert.deepEqual(Object.keys(buildRouteMap(MENUS)), ["/system/sms/sms-channel", "/system/message/message-channel"],
     "routeMap 仍只收 type=2 且有 component 的菜单（别名解析靠它，不能混进目录）");
+});
+
+test("retired component keys disappear from navigation and routes, including aliases", () => {
+  const menus = [node({ type: 1, name: "Group", path: "group", children: [
+    node({ name: "Alias", path: "alias", component: "old/index" }),
+    node({ name: "Active", path: "keep", component: "other/index" }),
+    node({ name: "Empty", type: 1, children: [node({ name: "Old", component: "old/index" })] }),
+  ] })];
+  assert.equal(withoutRetiredMenus(menus, new Set()), menus);
+  const filtered = withoutRetiredMenus(menus, new Set(["old/index"]));
+  assert.deepEqual(buildRouteMap(filtered), { "/group/keep": "other/index" });
+  assert.deepEqual(buildNav(filtered)[0]?.children?.map((item) => item.name), ["Active"]);
+  assert.equal(menus[0]?.children?.length, 3);
 });

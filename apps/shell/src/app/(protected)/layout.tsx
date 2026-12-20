@@ -4,7 +4,8 @@ import * as React from "react";
 import { fetchSession, type SessionResult } from "@neton/application-front-runtime/client";
 import { useDescribeError } from "@neton/application-front-runtime/errors";
 import { useT } from "@neton/application-front-runtime/i18n";
-import { buildNav } from "@neton/application-front-runtime/menu";
+import { installedModules } from "@/generated/modules.generated";
+import { buildNav, withoutRetiredMenus } from "@neton/application-front-runtime/menu";
 import { WorkspaceRoot } from "@/components/workspace-root";
 
 /**
@@ -20,6 +21,8 @@ import { WorkspaceRoot } from "@/components/workspace-root";
  * 布局跨路由不卸载，工作区根挂在这里，页面实例的寿命才不受宿主路由影响；
  * `children` 被刻意忽略，内容一律由工作区宿主渲染。
  */
+const retired = new Set(installedModules.flatMap((m) => m.retiredMenuKeys ?? []));
+
 export default function ProtectedLayout() {
   const t = useT("runtime");
   const describeError = useDescribeError();
@@ -30,6 +33,11 @@ export default function ProtectedLayout() {
     fetchSession().then((res) => {
       if (res.state === "anonymous") {
         window.location.href = "/login";
+        return;
+      }
+      if (res.state === "authenticated") {
+        const menus = withoutRetiredMenus(res.info.menus, retired);
+        setSession({ ...res, info: { ...res.info, menus } });
         return;
       }
       setSession(res);
