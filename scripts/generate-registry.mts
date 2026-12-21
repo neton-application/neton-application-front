@@ -50,7 +50,7 @@ function assertEntryResolvable(pkg: string, entry: string) {
  * `file:` 依赖的副本必须跟模块仓的源码一样全。
  *
  * [assertEntryResolvable] 只看得见「页面入口」，看不见模块内部新增的文件。今天就栽在
- * 这上面：payment 模块抽了个 `src/lib/freeze.ts` 给两个页面共用，页面入口都还在、
+ * 这上面：finance 模块抽了个 `src/lib/freeze.ts` 给两个页面共用，页面入口都还在、
  * 产品 shell 的 typecheck 也全绿，但上游 shell 里那份副本没有这个文件，
  * 报的是「Type 'unknown' is not assignable to ReactNode」——跟真实原因（副本缺文件）
  * 毫无关系的错，够查一阵子。

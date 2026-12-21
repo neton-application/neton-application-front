@@ -41,9 +41,9 @@ importers:
       '@neton/application-front-member':
         specifier: file:../../../neton-application-front-member
         version: file:../neton-application-front-member(@neton/application-front-contract@packages+front-contract)(@neton/application-front-kit@packages+front-kit)(@neton/application-front-resource@packages+front-resource)(@neton/application-front-runtime@packages+front-runtime)(@neton/application-front-workspace@file:../neton-application-front-workspace(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@neton/application-front-payment':
-        specifier: file:../../../neton-application-front-payment
-        version: file:../neton-application-front-payment(@neton/application-front-contract@packages+front-contract)(@neton/application-front-kit@packages+front-kit)(@neton/application-front-resource@packages+front-resource)(@neton/application-front-runtime@packages+front-runtime)(@neton/application-front-workspace@file:../neton-application-front-workspace(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@neton/application-front-finance':
+        specifier: file:../../../neton-application-front-finance
+        version: file:../neton-application-front-finance(@neton/application-front-contract@packages+front-contract)(@neton/application-front-kit@packages+front-kit)(@neton/application-front-resource@packages+front-resource)(@neton/application-front-runtime@packages+front-runtime)(@neton/application-front-workspace@file:../neton-application-front-workspace(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@neton/application-front-platform':
         specifier: file:../../../neton-application-front-platform
         version: file:../neton-application-front-platform(@neton/application-front-contract@packages+front-contract)(@neton/application-front-kit@packages+front-kit)(@neton/application-front-resource@packages+front-resource)(@neton/application-front-runtime@packages+front-runtime)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -587,8 +587,8 @@ packages:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@neton/application-front-payment@file:../neton-application-front-payment':
-    resolution: {directory: ../neton-application-front-payment, type: directory}
+  '@neton/application-front-finance@file:../neton-application-front-finance':
+    resolution: {directory: ../neton-application-front-finance, type: directory}
     peerDependencies:
       '@neton/application-front-contract': ^1.0.0
       '@neton/application-front-kit': ^1.0.0
@@ -2245,7 +2245,7 @@ snapshots:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
 
-  '@neton/application-front-payment@file:../neton-application-front-payment(@neton/application-front-contract@packages+front-contract)(@neton/application-front-kit@packages+front-kit)(@neton/application-front-resource@packages+front-resource)(@neton/application-front-runtime@packages+front-runtime)(@neton/application-front-workspace@file:../neton-application-front-workspace(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@neton/application-front-finance@file:../neton-application-front-finance(@neton/application-front-contract@packages+front-contract)(@neton/application-front-kit@packages+front-kit)(@neton/application-front-resource@packages+front-resource)(@neton/application-front-runtime@packages+front-runtime)(@neton/application-front-workspace@file:../neton-application-front-workspace(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@neton/application-front-contract': link:packages/front-contract
       '@neton/application-front-kit': link:packages/front-kit

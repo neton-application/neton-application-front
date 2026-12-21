@@ -6,7 +6,7 @@ export default [
   "@neton/application-front-account",
   "@neton/application-front-member",
   "@neton/application-front-privchat",
-  "@neton/application-front-payment",
+  "@neton/application-front-finance",
   "@neton/application-front-platform",
   "@neton/application-front-cs",
 ];
