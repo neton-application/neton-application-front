@@ -1,6 +1,6 @@
 import {
   type LucideIcon,
-  Activity, ArrowRightLeft, AtSign, BanknoteArrowDown, Bell, BellPlus,
+  Activity, BadgePlus, BookMarked, ArrowRightLeft, AtSign, BanknoteArrowDown, Bell, BellPlus,
   BellRing, BookOpen, BookOpenText, Bot, Boxes, Braces,
   BriefcaseBusiness, Bug, Building2, Cable, CalendarCheck, CalendarCog,
   ChartColumn, ChartNoAxesCombined, CircleDollarSign, CircleDot, Clock3, Cloud,
@@ -75,6 +75,8 @@ const routes: Record<string, LucideIcon> = {
   "/pay/user-balance": Coins,
   "/pay/wallet": Wallet,
   "/pay/wallet/balance": WalletCards,
+  "/pay/wallet/transaction": BookMarked,
+  "/pay/wallet/recharge": BadgePlus,
   "/pay/wallet/recharge-package": PackagePlus,
   "/pay/wallet/freeze": Snowflake,
   "/privchat": MessageCircle,

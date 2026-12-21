@@ -4,7 +4,7 @@ import { resolveMenuIcon } from "./menu-icons.ts";
 
 test("payment, its groups and pages keep distinct icons with old or missing seeds", () => {
   const paths = ["", "/channel", "/order", "/refund", "/transfer", "/user-balance", "/withdraw",
-    "/wallet", "/wallet/balance", "/wallet/freeze", "/wallet/recharge-package"];
+    "/wallet", "/wallet/balance", "/wallet/transaction", "/wallet/recharge", "/wallet/freeze", "/wallet/recharge-package"];
   const icons = paths.map(path => resolveMenuIcon("/pay" + path));
   assert.equal(new Set(icons).size, paths.length);
   assert.ok(!icons.includes(resolveMenuIcon("/unknown")));
