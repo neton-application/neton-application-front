@@ -61,6 +61,8 @@ export interface FrontModuleManifest {
   pages: FrontPageManifest[];
   /** 旧服务端仍可能返回的已下线菜单组件。 */
   retiredMenuKeys?: string[];
+  /** Only mount pages granted by the server menu, including hidden routes. */
+  requireMenuGrant?: boolean;
   locales?: FrontLocaleManifest[];
   contributions?: FrontContribution[];
 }

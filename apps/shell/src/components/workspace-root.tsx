@@ -89,10 +89,14 @@ export function WorkspaceRoot({ info, nav }: { info: PermissionInfo; nav: NavIte
       const name = nameByKey.get(key);
       if (name) titles[path] = translateMenu(path, name);
     }
-    const modules = isDefaultLocale ? installedModules : installedModules.map((m) => ({
-      ...m,
-      pages: m.pages.map((p) => (p.title ? { ...p, title: lookup(`title.${p.key}`) ?? p.title } : p)),
-    }));
+    const modules = installedModules.map((m) => {
+      const pages = m.requireMenuGrant ? m.pages.filter((p) => nameByKey.has(p.key)) : m.pages;
+      return {
+        ...m,
+        pages: isDefaultLocale ? pages : pages.map((p) =>
+          p.title ? { ...p, title: lookup(`title.${p.key}`) ?? p.title } : p),
+      };
+    });
     return [homePage(homeTitle), ...buildWorkspacePages(modules, pageRegistry, titles)];
   }, [info.menus, homeTitle, routeMap, translateMenu, isDefaultLocale, lookup]);
 
